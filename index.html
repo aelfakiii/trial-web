@@ -1,0 +1,1710 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>تحدي قطر</title>
+<meta name="description" content="منصة الترفيه المعرفي الأولى في قطر — اختبر معرفتك وتحدَّ أصدقاءك في اختبارات عن التراث، الأكل، كأس العالم، ومعالم قطر">
+
+<!-- PWA: manifest + theme -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#8A1538">
+<meta name="background-color" content="#F5F1EA">
+
+<!-- PWA: iOS home screen support (iOS ignores manifest.json, needs these explicitly) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="تحدي قطر">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+
+<!-- PWA: Android / Chrome icons -->
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Changa:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Firebase (Realtime Database) — powers the live multiplayer rooms.
+     See firebase-config.js / README.md for setup instructions. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<style>
+  :root {
+    --maroon: #8A1538;
+    --maroon-dark: #6E102C;
+    --white: #FFFFFF;
+    --sand: #F5F1EA;
+    --gold: #C9A14A;
+    --text-dark: #1A1A1A;
+    --grey-cta-bg: #D9D9D9;
+    --grey-cta-text: #6B6B6B;
+    --green: #1F6B62;
+    --red: #B5562F;
+
+    --font-body: 'IBM Plex Sans Arabic', sans-serif;
+    --font-display: 'Changa', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--sand);
+    font-family: var(--font-body);
+    color: var(--text-dark);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* PWA standalone mode: respect device safe areas (notch, home indicator) */
+  @media (display-mode: standalone) {
+    body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  }
+
+  img, svg { display: block; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: block; }
+
+  /* ============================================================
+     NAV
+  ============================================================= */
+  .nav {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 28px 64px;
+  }
+  .nav-logo {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    background: none;
+    border: none;
+  }
+  .nav-logo .dot { color: var(--gold); }
+  .nav-links { display: flex; gap: 32px; align-items: center; }
+  .nav-links a, .nav-links button.linklike {
+    color: inherit;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 500;
+    opacity: 0.9;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .nav-links .login-btn {
+    background: var(--gold);
+    color: var(--text-dark);
+    padding: 10px 24px;
+    border-radius: 10px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+  }
+
+  /* ============================================================
+     BUTTONS (shared)
+  ============================================================= */
+  .btn {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 16px;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 28px;
+    cursor: pointer;
+    transition: transform .15s ease, opacity .15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--maroon); color: var(--white); }
+  .btn-gold { background: var(--gold); color: var(--text-dark); }
+  .btn-outline { background: transparent; color: var(--maroon); border: 2px solid var(--maroon); }
+  .btn-ghost { background: rgba(138,21,56,0.08); color: var(--maroon); }
+  .btn-lg { padding: 18px 36px; font-size: 18px; }
+  .btn-block { width: 100%; }
+
+  .input {
+    font-family: var(--font-body);
+    font-size: 16px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    border: 2px solid #E2DACB;
+    background: var(--white);
+    color: var(--text-dark);
+    width: 100%;
+    transition: border-color .15s ease;
+  }
+  .input:focus { border-color: var(--maroon); outline: none; }
+  .input::placeholder { color: #aaa; }
+
+  /* ============================================================
+     HERO (home)
+  ============================================================= */
+  .hero {
+    position: relative;
+    background: linear-gradient(135deg, var(--maroon) 0%, var(--maroon-dark) 100%);
+    padding-bottom: 100px;
+    overflow: hidden;
+  }
+  .hero .nav-links a, .hero .nav-logo, .hero .nav-links button.linklike { color: var(--white); }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 85% 15%, rgba(201,161,74,0.18), transparent 45%),
+      radial-gradient(circle at 10% 85%, rgba(255,255,255,0.06), transparent 40%);
+    pointer-events: none;
+  }
+  .hero-content {
+    position: relative;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 40px 64px 60px;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--gold);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 18px;
+    border-radius: 100px;
+    margin-bottom: 28px;
+  }
+  .hero-title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    color: var(--white);
+    font-size: 88px;
+    line-height: 1.05;
+    letter-spacing: -1px;
+  }
+  .hero-title .accent { color: var(--gold); }
+  .hero-tagline {
+    font-size: 20px;
+    color: rgba(255,255,255,0.85);
+    max-width: 560px;
+    margin: 24px auto 0;
+    line-height: 1.6;
+  }
+  .hero-stats { display: flex; justify-content: center; gap: 56px; margin-top: 48px; }
+  .stat { text-align: center; }
+  .stat-num { font-family: var(--font-display); font-size: 40px; font-weight: 700; color: var(--gold); line-height: 1; }
+  .stat-label { font-size: 14px; color: rgba(255,255,255,0.7); margin-top: 8px; font-weight: 500; }
+  .stat-divider { width: 1px; background: rgba(255,255,255,0.2); }
+
+  .wave { position: absolute; bottom: 0; left: 0; width: 100%; height: 90px; display: block; }
+
+  /* ============================================================
+     CARD ROW (home)
+  ============================================================= */
+  .cards-section { max-width: 1440px; margin: 0 auto; padding: 0 64px 96px; }
+  .cards-row { display: flex; gap: 16px; overflow-x: auto; padding: 0 0 24px; scroll-snap-type: x proximity; }
+  .cards-row::-webkit-scrollbar { height: 8px; }
+  .cards-row::-webkit-scrollbar-track { background: transparent; }
+  .cards-row::-webkit-scrollbar-thumb { background: #D8CDBA; border-radius: 10px; }
+
+  .card {
+    flex: 0 0 220px; width: 220px; height: 280px;
+    border-radius: 24px 24px 0 0; padding: 24px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    scroll-snap-align: start; position: relative;
+    transition: transform .2s ease; cursor: pointer; border: none; text-align: right;
+    font-family: inherit;
+  }
+  .card:hover { transform: translateY(-6px); }
+  .card.elevated { height: 320px; margin-top: -40px; }
+  .card-icon { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+  .card-icon svg { width: 100%; height: 100%; }
+  .card-cta {
+    height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-weight: 600; font-size: 16px;
+    background: rgba(255,255,255,0.18); color: var(--white);
+  }
+  .card--maroon { background: var(--maroon); }
+  .card--gold { background: var(--gold); }
+  .card--gold .card-cta { background: rgba(26,26,26,0.12); color: var(--text-dark); }
+  .card--ink { background: var(--text-dark); }
+  .card--terracotta { background: #B5562F; }
+  .card--teal { background: #1F6B62; }
+  .card--plum { background: #5C3661; }
+  .card--action { background: var(--white); border: 2px solid var(--maroon); }
+  .card--action .card-icon svg { fill: var(--maroon); }
+  .card--action .card-label { color: var(--maroon); }
+  .card--action .card-cta { background: var(--maroon); color: var(--white); }
+  .card-label { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--white); line-height: 1.3; }
+  .card-sub { font-size: 12px; color: rgba(255,255,255,0.65); margin-top: 4px; }
+
+  /* ============================================================
+     ABOUT SECTION (home page, between cards and footer)
+  ============================================================= */
+  .about-section { background: var(--white); padding: 88px 64px; }
+  .about-inner {
+    max-width: 1200px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: start;
+  }
+  .about-copy .kicker { font-size: 14px; font-weight: 600; color: var(--maroon); margin-bottom: 12px; }
+  .about-copy h2 { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1.3; margin-bottom: 20px; }
+  .about-copy p { font-size: 16px; line-height: 1.85; color: #4a4a4a; }
+  .about-points { display: flex; flex-direction: column; gap: 28px; }
+  .about-point { display: flex; gap: 18px; align-items: flex-start; }
+  .about-point-icon {
+    flex: 0 0 52px; width: 52px; height: 52px; border-radius: 14px; background: var(--sand);
+    display: flex; align-items: center; justify-content: center; font-size: 22px;
+  }
+  .about-point h3 { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+  .about-point p { font-size: 14px; color: #6a6a6a; line-height: 1.6; }
+
+  /* ============================================================
+     FOOTER
+  ============================================================= */
+  .site-footer { background: var(--text-dark); padding: 64px 64px 28px; }
+  .footer-inner { max-width: 1440px; margin: 0 auto; }
+  .footer-top {
+    display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 40px;
+    padding-bottom: 40px; border-bottom: 1px solid rgba(255,255,255,0.12);
+  }
+  .footer-brand p { font-size: 14px; color: rgba(255,255,255,0.55); margin-top: 14px; line-height: 1.7; max-width: 280px; }
+  .footer-col h4 { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--white); margin-bottom: 16px; }
+  .footer-col { display: flex; flex-direction: column; }
+  .footer-col a {
+    display: block; color: rgba(255,255,255,0.6); text-decoration: none; font-size: 14px;
+    margin-bottom: 12px; transition: color .15s ease; background: none; border: none; text-align: right;
+    cursor: pointer; font-family: inherit; padding: 0;
+  }
+  .footer-col a:hover { color: var(--gold); }
+  .footer-bottom {
+    display: flex; justify-content: space-between; padding-top: 24px;
+    font-size: 13px; color: rgba(255,255,255,0.4);
+  }
+
+  /* ============================================================
+     GENERIC PAGE HEADER (used on multiple inner screens)
+  ============================================================= */
+  .page { max-width: 720px; margin: 0 auto; padding: 56px 24px 100px; }
+  .page-back {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: none; border: none; color: var(--maroon); font-weight: 600;
+    font-size: 14px; cursor: pointer; margin-bottom: 32px; font-family: inherit;
+  }
+  .page-head { text-align: center; margin-bottom: 40px; }
+  .page-head .kicker { font-size: 14px; font-weight: 600; color: var(--maroon); margin-bottom: 10px; }
+  .page-head h2 { font-family: var(--font-display); font-size: 36px; font-weight: 800; }
+  .page-head p { font-size: 16px; color: #5a5a5a; margin-top: 12px; line-height: 1.6; }
+
+  .panel { background: var(--white); border-radius: 24px; padding: 36px; box-shadow: 0 8px 28px rgba(26,26,26,0.06); }
+  .field { margin-bottom: 20px; }
+  .field label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-dark); }
+  .field-hint { font-size: 13px; color: #888; margin-top: 6px; }
+
+  .divider-or { display: flex; align-items: center; gap: 16px; margin: 28px 0; color: #999; font-size: 13px; }
+  .divider-or::before, .divider-or::after { content: ""; flex: 1; height: 1px; background: #E2DACB; }
+
+  /* ============================================================
+     CAROUSEL (category explainer / picker)
+  ============================================================= */
+  .explainer { padding: 80px 0 100px; }
+  .explainer-head { text-align: center; max-width: 640px; margin: 0 auto 64px; padding: 0 24px; }
+  .explainer-head .kicker { font-size: 14px; font-weight: 600; color: var(--maroon); margin-bottom: 12px; }
+  .explainer-head h2 { font-family: var(--font-display); font-size: 44px; font-weight: 800; line-height: 1.2; }
+  .explainer-head p { font-size: 17px; color: #5a5a5a; margin-top: 16px; line-height: 1.6; }
+
+  .carousel-wrap { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: center; gap: 32px; padding: 40px 90px; }
+  .carousel-arrow {
+    flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; background: var(--maroon); border: none;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background .15s ease, transform .15s ease; position: absolute;
+  }
+  .carousel-arrow:hover { background: var(--maroon-dark); transform: scale(1.06); }
+  .carousel-arrow.prev { right: 16px; }
+  .carousel-arrow.next { left: 16px; }
+  .carousel-arrow svg { width: 20px; height: 20px; }
+  .carousel-track { display: flex; align-items: center; justify-content: center; gap: 32px; }
+
+  .ccard { border-radius: 28px; padding: 32px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; transition: all .35s cubic-bezier(.4,0,.2,1); flex-shrink: 0; border: none; font-family: inherit; cursor: pointer; }
+  .ccard.inactive { width: 280px; height: 400px; background: #E4DECF; opacity: 0.7; filter: grayscale(65%); justify-content: center; }
+  .ccard.inactive .ccard-icon { width: 90px; height: 90px; }
+  .ccard.inactive .ccard-icon svg { fill: #8a8a8a; }
+  .ccard.inactive .ccard-title { color: #555; font-size: 18px; margin-top: 20px; }
+  .ccard.inactive .ccard-cta { margin-top: 24px; background: var(--grey-cta-bg); color: var(--grey-cta-text); }
+  .ccard.active { width: 340px; height: 480px; background: var(--maroon); box-shadow: 0px 12px 32px rgba(138,21,56,0.25); transform: translateY(-16px); justify-content: center; z-index: 2; cursor: default; }
+  .ccard.active .ccard-icon { width: 120px; height: 120px; }
+  .ccard.active .ccard-icon svg { fill: var(--gold); }
+  .ccard.active .ccard-title { font-family: var(--font-display); font-size: 26px; font-weight: 700; color: var(--white); margin-top: 28px; }
+  .ccard.active .ccard-desc { font-size: 14px; color: rgba(255,255,255,0.75); margin-top: 10px; line-height: 1.6; padding: 0 8px; }
+  .ccard.active .ccard-cta { margin-top: 28px; background: var(--gold); color: var(--text-dark); }
+  .ccard-title { font-family: var(--font-display); font-weight: 600; }
+  .ccard-cta { width: 100%; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; font-family: var(--font-display); border: none; cursor: pointer; }
+  .carousel-dots { display: flex; justify-content: center; gap: 8px; margin-top: 48px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #D8CDBA; transition: all .2s ease; }
+  .dot.active { background: var(--maroon); width: 24px; border-radius: 4px; }
+
+  /* ============================================================
+     QUIZ PLAYER (solo + in-room)
+  ============================================================= */
+  .quiz-wrap { max-width: 720px; margin: 0 auto; padding: 40px 24px 100px; }
+  .quiz-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+  .quiz-progress-label { font-size: 14px; font-weight: 600; color: #6B6B6B; }
+  .quiz-score-pill { background: var(--maroon); color: var(--white); font-family: var(--font-display); font-weight: 700; font-size: 14px; padding: 8px 18px; border-radius: 100px; }
+  .progress-track { height: 8px; background: #E4DECF; border-radius: 100px; overflow: hidden; margin-bottom: 36px; }
+  .progress-fill { height: 100%; background: var(--gold); border-radius: 100px; transition: width .3s ease; }
+
+  .question-card { background: var(--white); border-radius: 24px; padding: 40px; box-shadow: 0 8px 28px rgba(26,26,26,0.06); }
+  .question-cat { font-size: 13px; font-weight: 600; color: var(--maroon); margin-bottom: 12px; }
+  .question-text { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.4; margin-bottom: 32px; }
+
+  .choices { display: grid; gap: 12px; }
+  .choice {
+    text-align: right; padding: 18px 20px; border-radius: 14px; border: 2px solid #E2DACB;
+    background: var(--white); font-size: 16px; font-weight: 500; cursor: pointer;
+    transition: all .15s ease; display: flex; align-items: center; justify-content: space-between;
+    font-family: inherit;
+  }
+  .choice:hover:not(:disabled) { border-color: var(--maroon); background: rgba(138,21,56,0.04); }
+  .choice:disabled { cursor: default; }
+  .choice .choice-letter {
+    width: 28px; height: 28px; border-radius: 50%; background: #F0EBDF; color: #6B6B6B;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0;
+  }
+  .choice-row { display: flex; align-items: center; gap: 14px; }
+  .choice.correct { border-color: var(--green); background: rgba(31,107,98,0.08); }
+  .choice.correct .choice-letter { background: var(--green); color: var(--white); }
+  .choice.wrong { border-color: var(--red); background: rgba(181,86,47,0.08); }
+  .choice.wrong .choice-letter { background: var(--red); color: var(--white); }
+
+  .quiz-footer { display: flex; justify-content: flex-end; margin-top: 28px; }
+
+  .lifelines { display: flex; gap: 10px; margin-bottom: 20px; }
+  .lifeline-btn {
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 100px;
+    border: 2px solid var(--gold); background: rgba(201,161,74,0.1); color: var(--maroon);
+    font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .lifeline-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ============================================================
+     RESULTS
+  ============================================================= */
+  .results-hero { text-align: center; padding: 24px 0 40px; }
+  .results-score { font-family: var(--font-display); font-size: 72px; font-weight: 800; color: var(--maroon); line-height: 1; }
+  .results-score span { font-size: 28px; color: #999; font-weight: 600; }
+  .results-label { font-size: 16px; color: #666; margin-top: 8px; }
+  .results-actions { display: flex; gap: 12px; margin-top: 32px; justify-content: center; flex-wrap: wrap; }
+
+  /* ============================================================
+     ROOM / LOBBY
+  ============================================================= */
+  .room-code-display {
+    text-align: center; background: var(--maroon); border-radius: 20px; padding: 32px;
+    color: var(--white); margin-bottom: 28px;
+  }
+  .room-code-display .label { font-size: 13px; opacity: 0.75; margin-bottom: 10px; }
+  .room-code-display .code { font-family: var(--font-display); font-size: 48px; font-weight: 800; letter-spacing: 8px; color: var(--gold); }
+  .room-code-display .copy-btn {
+    margin-top: 16px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
+    color: var(--white); padding: 8px 18px; border-radius: 100px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+
+  .player-list { display: flex; flex-direction: column; gap: 10px; margin: 24px 0; }
+  .player-row {
+    display: flex; align-items: center; justify-content: space-between; padding: 14px 18px;
+    background: var(--sand); border-radius: 14px;
+  }
+  .player-row .pname { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .avatar-dot { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--white); font-family: var(--font-display); font-weight: 700; font-size: 14px; flex-shrink: 0; }
+  .host-badge { font-size: 11px; background: var(--gold); color: var(--text-dark); padding: 3px 10px; border-radius: 100px; font-weight: 700; }
+  .player-row .pscore { font-family: var(--font-display); font-weight: 700; color: var(--maroon); }
+
+  .waiting-row { display: flex; align-items: center; gap: 10px; color: #999; font-size: 14px; padding: 14px 18px; }
+  .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+  .leaderboard-row {
+    display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: var(--white);
+    border-radius: 14px; margin-bottom: 10px; box-shadow: 0 2px 10px rgba(26,26,26,0.04);
+  }
+  .leaderboard-rank { font-family: var(--font-display); font-weight: 800; font-size: 18px; color: #999; width: 28px; }
+  .leaderboard-row.first .leaderboard-rank { color: var(--gold); }
+  .leaderboard-row.first { border: 2px solid var(--gold); }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--text-dark); color: var(--white); padding: 14px 24px; border-radius: 100px;
+    font-size: 14px; font-weight: 500; z-index: 1000; opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease; display: flex; align-items: center; gap: 8px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-8px); }
+
+  .install-banner {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
+    background: var(--white); box-shadow: 0 -8px 28px rgba(26,26,26,0.12);
+    padding: 16px 20px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    display: none; align-items: center; gap: 14px;
+    transform: translateY(100%); transition: transform .3s ease;
+  }
+  .install-banner.show { display: flex; transform: translateY(0); }
+  .install-banner-icon { font-size: 26px; flex-shrink: 0; }
+  .install-banner-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .install-banner-text strong { font-family: var(--font-display); font-size: 14px; }
+  .install-banner-text span { font-size: 12px; color: #777; }
+  .install-banner .btn { padding: 10px 20px; font-size: 14px; flex-shrink: 0; }
+  .install-banner-dismiss {
+    background: none; border: none; font-size: 16px; color: #aaa; cursor: pointer;
+    padding: 6px; flex-shrink: 0; line-height: 1;
+  }
+
+  .error-banner {
+    background: rgba(181,86,47,0.1); border: 1px solid var(--red); color: var(--red);
+    padding: 14px 18px; border-radius: 12px; font-size: 14px; margin-bottom: 20px; display: none;
+  }
+  .error-banner.show { display: block; }
+
+  .spinner {
+    width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,0.3); border-top-color: var(--white);
+    border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-state { text-align: center; padding: 60px 24px; color: #888; }
+  .empty-state svg { width: 64px; height: 64px; margin: 0 auto 16px; opacity: 0.4; }
+
+  /* ============================================================
+     RESPONSIVE
+  ============================================================= */
+  @media (max-width: 480px) {
+    .nav { padding: 20px 20px; }
+    .nav-logo { font-size: 19px; }
+    .nav-links { gap: 14px; }
+    .nav-links a:not(.login-btn):not(.linklike) { display: none; }
+    .nav-links .login-btn { padding: 8px 16px; font-size: 13px; }
+    .hero-content { padding: 24px 20px 40px; }
+    .hero-title { font-size: 38px; }
+    .hero-tagline { font-size: 15px; padding: 0 8px; }
+    .hero-stats { gap: 18px; margin-top: 32px; }
+    .stat-num { font-size: 24px; }
+    .stat-label { font-size: 10px; }
+    .cards-section { padding: 0 20px 56px; }
+    .card { flex: 0 0 160px; width: 160px; height: 220px; padding: 16px; }
+    .card.elevated { height: 250px; margin-top: -28px; }
+    .card-icon { width: 44px; height: 44px; }
+    .card-label { font-size: 15px; }
+    .card-cta { height: 44px; font-size: 13px; }
+    .explainer { padding: 48px 0 64px; }
+    .explainer-head h2 { font-size: 26px; }
+    .carousel-wrap { padding: 24px 8px; gap: 8px; }
+    .carousel-arrow { width: 38px; height: 38px; }
+    .carousel-arrow.prev { right: -4px; }
+    .carousel-arrow.next { left: -4px; }
+    .ccard.inactive { display: none; }
+    .ccard.active { width: 270px; height: 380px; transform: translateY(0); }
+    .question-text { font-size: 21px; }
+    .question-card { padding: 24px; }
+    .results-score { font-size: 52px; }
+    .room-code-display .code { font-size: 36px; letter-spacing: 5px; }
+    .about-section { padding: 56px 20px; }
+    .about-inner { grid-template-columns: 1fr; gap: 40px; }
+    .about-copy h2 { font-size: 26px; }
+    .site-footer { padding: 48px 20px 24px; }
+    .footer-top { grid-template-columns: 1fr 1fr; gap: 32px; }
+    .footer-bottom { flex-direction: column; gap: 8px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<div id="install-banner" class="install-banner">
+  <span class="install-banner-icon">📲</span>
+  <div class="install-banner-text">
+    <strong>ثبّت تحدي قطر</strong>
+    <span>أضف التطبيق لشاشتك الرئيسية للعب بدون متصفح</span>
+  </div>
+  <button class="btn btn-gold" id="install-banner-btn" onclick="installApp()">تثبيت</button>
+  <button class="install-banner-dismiss" onclick="dismissInstallBanner()" aria-label="إغلاق">✕</button>
+</div>
+
+<!-- ============================================================
+     SCREEN: HOME
+============================================================= -->
+<section class="screen active" id="screen-home">
+  <div class="hero">
+    <nav class="nav">
+      <button class="nav-logo" onclick="go('home')"><span>تحدي</span><span class="dot">قطر</span></button>
+      <div class="nav-links">
+        <button class="linklike" onclick="openCreateRoom()">إنشاء لعبة</button>
+        <button class="linklike" onclick="openJoinRoom()">لديك كود غرفة؟</button>
+        <a href="#" class="login-btn">تسجيل الدخول</a>
+      </div>
+    </nav>
+
+    <div class="hero-content">
+      <div class="hero-eyebrow">✦ منصة الترفيه المعرفي الأولى في قطر</div>
+      <h1 class="hero-title">تحدّى معلوماتك<br>عن <span class="accent">قطر</span></h1>
+      <p class="hero-tagline">تراث، طعام، لهجة، ومعالم — اختبر معرفتك في أكثر من تصنيف، واجمع أصدقاءك في تحدٍ لا يُنسى</p>
+      <div class="hero-stats">
+        <div class="stat"><div class="stat-num">٦</div><div class="stat-label">تصنيفات</div></div>
+        <div class="stat-divider"></div>
+        <div class="stat"><div class="stat-num">٣٠٠+</div><div class="stat-label">سؤال</div></div>
+        <div class="stat-divider"></div>
+        <div class="stat"><div class="stat-num">٣</div><div class="stat-label">وسائل مساعدة</div></div>
+      </div>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 120" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0,40 C240,120 480,0 720,40 C960,80 1200,0 1440,40 L1440,120 L0,120 Z" fill="#F5F1EA"/>
+    </svg>
+  </div>
+
+  <div class="cards-section">
+    <div class="cards-row" id="home-cards-row"></div>
+  </div>
+
+  <section class="about-section">
+    <div class="about-inner">
+      <div class="about-copy">
+        <div class="kicker">عن المنصة</div>
+        <h2>مش بس اختبار، تجربة كاملة عن قطر</h2>
+        <p>تحدي قطر منصة مسابقات معرفية تجمع التراث والحاضر في مكان واحد. اختر تصنيفك المفضّل والعب لحالك على راحتك، أو افتح غرفة وادعُ أصدقاءك للتنافس مباشرة من أجهزتهم. كل سؤال مكتوب ليعلّمك شي جديد عن قطر وما إنت تعرفه أصلاً.</p>
+      </div>
+      <div class="about-points">
+        <div class="about-point">
+          <div class="about-point-icon">🎯</div>
+          <div>
+            <h3>٦ تصنيفات متنوعة</h3>
+            <p>من التراث والأكل إلى كأس العالم واللهجة المحلية</p>
+          </div>
+        </div>
+        <div class="about-point">
+          <div class="about-point-icon">👥</div>
+          <div>
+            <h3>العب مع أصدقائك</h3>
+            <p>أنشئ غرفة، شارك الكود، وتنافسوا بالوقت الفعلي</p>
+          </div>
+        </div>
+        <div class="about-point">
+          <div class="about-point-icon">⚡</div>
+          <div>
+            <h3>وسائل مساعدة</h3>
+            <p>احذف إجابتين أو تخطَّ سؤالاً صعباً عند الحاجة</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <div class="nav-logo" style="color:var(--white);"><span>تحدي</span><span class="dot">قطر</span></div>
+          <p>منصة الترفيه المعرفي الأولى في قطر — اختبر معرفتك وتحدَّ أصدقاءك</p>
+        </div>
+        <div class="footer-col">
+          <h4>التصنيفات</h4>
+          <a href="#" onclick="openCategoryFromHome('heritage');return false;">التراث</a>
+          <a href="#" onclick="openCategoryFromHome('food');return false;">الأكل القطري</a>
+          <a href="#" onclick="openCategoryFromHome('worldcup');return false;">كأس العالم</a>
+          <a href="#" onclick="openCategoryFromHome('landmarks');return false;">معالم قطر</a>
+        </div>
+        <div class="footer-col">
+          <h4>العب</h4>
+          <a href="#" onclick="openCreateRoom();return false;">إنشاء لعبة</a>
+          <a href="#" onclick="openJoinRoom();return false;">الانضمام لغرفة</a>
+        </div>
+        <div class="footer-col">
+          <h4>تواصل معنا</h4>
+          <a href="mailto:hello@tahadiqatar.qa">hello@tahadiqatar.qa</a>
+          <a href="#">الأسئلة الشائعة</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© ٢٠٢٦ تحدي قطر. جميع الحقوق محفوظة</span>
+        <span>صُنع بفخر في الدوحة 🇶🇦</span>
+      </div>
+    </div>
+  </footer>
+</section>
+
+<!-- ============================================================
+     SCREEN: CATEGORY EXPLAINER (also acts as solo quiz picker)
+============================================================= -->
+<section class="screen" id="screen-explainer">
+  <div class="explainer">
+    <nav class="nav">
+      <button class="nav-logo" onclick="go('home')" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button>
+      <div class="nav-links" style="color:var(--text-dark);">
+        <button class="linklike" onclick="go('home')">الرئيسية</button>
+        <a href="#" class="login-btn">تسجيل الدخول</a>
+      </div>
+    </nav>
+
+    <div class="explainer-head">
+      <div class="kicker">استكشف التصنيفات</div>
+      <h2>اختر مجالك المفضّل وابدأ</h2>
+      <p>كل تصنيف يحتوي على أسئلة متدرجة الصعوبة — اختر ما يناسبك وابدأ التحدي الآن</p>
+    </div>
+
+    <div class="carousel-wrap">
+      <button class="carousel-arrow prev" onclick="carouselMove(-1)" aria-label="السابق">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 6 L15 12 L9 18" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="carousel-track" id="carousel-track"></div>
+      <button class="carousel-arrow next" onclick="carouselMove(1)" aria-label="التالي">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M15 6 L9 12 L15 18" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="carousel-dots" id="carousel-dots"></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: SOLO QUIZ PLAYER
+============================================================= -->
+<section class="screen" id="screen-quiz">
+  <nav class="nav">
+    <button class="nav-logo" onclick="confirmLeaveQuiz()" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button>
+  </nav>
+  <div class="quiz-wrap">
+    <div class="quiz-top">
+      <span class="quiz-progress-label" id="quiz-progress-label">السؤال ١ من ٥</span>
+      <span class="quiz-score-pill" id="quiz-score-pill">٠ نقطة</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="quiz-progress-fill" style="width:20%"></div></div>
+
+    <div class="lifelines">
+      <button class="lifeline-btn" id="lifeline-5050" onclick="useLifeline5050()">✂️ احذف إجابتين</button>
+      <button class="lifeline-btn" id="lifeline-skip" onclick="useLifelineSkip()">⏭️ تخطّي</button>
+    </div>
+
+    <div class="question-card">
+      <div class="question-cat" id="quiz-cat-label">التراث</div>
+      <div class="question-text" id="quiz-question-text">سؤال تجريبي</div>
+      <div class="choices" id="quiz-choices"></div>
+    </div>
+
+    <div class="quiz-footer">
+      <button class="btn btn-primary" id="quiz-next-btn" onclick="quizNext()" disabled>السؤال التالي</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: SOLO RESULTS
+============================================================= -->
+<section class="screen" id="screen-results">
+  <nav class="nav"><button class="nav-logo" onclick="go('home')" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="page">
+    <div class="panel results-hero">
+      <div style="font-size:48px;margin-bottom:8px;" id="results-emoji">🏆</div>
+      <div class="results-score"><span id="results-score">٠</span><span> / <span id="results-total">٥</span></span></div>
+      <div class="results-label" id="results-label">نتيجة رائعة!</div>
+      <div class="results-actions">
+        <button class="btn btn-primary" onclick="retrySoloQuiz()">أعد المحاولة</button>
+        <button class="btn btn-outline" onclick="go('explainer')">تصنيف آخر</button>
+        <button class="btn btn-gold" onclick="openCreateRoomFromResults()">تحدَّ أصدقاءك</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: CREATE ROOM
+============================================================= -->
+<section class="screen" id="screen-create-room">
+  <nav class="nav"><button class="nav-logo" onclick="go('home')" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="page">
+    <button class="page-back" onclick="go('home')">→ رجوع</button>
+    <div class="page-head">
+      <div class="kicker">تحدَّ أصدقاءك</div>
+      <h2>إنشاء غرفة جديدة</h2>
+      <p>اختر التصنيف، وادعُ أصدقاءك بكود الغرفة. كل لاعب يلعب من جهازه الخاص</p>
+    </div>
+    <div class="panel">
+      <div class="error-banner" id="create-room-error"></div>
+      <div class="field">
+        <label for="create-room-name">اسمك</label>
+        <input class="input" id="create-room-name" placeholder="مثال: أحمد" maxlength="20">
+      </div>
+      <div class="field">
+        <label for="create-room-cat">التصنيف</label>
+        <select class="input" id="create-room-cat" style="appearance:auto;"></select>
+      </div>
+      <div class="field">
+        <label for="create-room-qcount">عدد الأسئلة</label>
+        <select class="input" id="create-room-qcount" style="appearance:auto;">
+          <option value="5">٥ أسئلة</option>
+          <option value="10">١٠ أسئلة</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="create-room-submit" onclick="submitCreateRoom()">إنشاء الغرفة</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: JOIN ROOM
+============================================================= -->
+<section class="screen" id="screen-join-room">
+  <nav class="nav"><button class="nav-logo" onclick="go('home')" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="page">
+    <button class="page-back" onclick="go('home')">→ رجوع</button>
+    <div class="page-head">
+      <div class="kicker">الانضمام لغرفة</div>
+      <h2>أدخل كود الغرفة</h2>
+      <p>اطلب من صديقك كود الغرفة المكوّن من ٤ أحرف وأرقام</p>
+    </div>
+    <div class="panel">
+      <div class="error-banner" id="join-room-error"></div>
+      <div class="field">
+        <label for="join-room-code">كود الغرفة</label>
+        <input class="input" id="join-room-code" placeholder="مثال: A4F9" maxlength="4" style="text-align:center;font-family:var(--font-display);font-size:24px;letter-spacing:6px;text-transform:uppercase;">
+      </div>
+      <div class="field">
+        <label for="join-room-name">اسمك</label>
+        <input class="input" id="join-room-name" placeholder="مثال: سارة" maxlength="20">
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="join-room-submit" onclick="submitJoinRoom()">انضمام</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: ROOM LOBBY (host + players, waiting to start)
+============================================================= -->
+<section class="screen" id="screen-lobby">
+  <nav class="nav"><button class="nav-logo" onclick="confirmLeaveRoom()" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="page">
+    <div class="room-code-display">
+      <div class="label">شارك هذا الكود مع أصدقائك</div>
+      <div class="code" id="lobby-code">----</div>
+      <button class="copy-btn" onclick="copyRoomCode()">نسخ الكود</button>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+        <h3 style="font-family:var(--font-display);font-size:18px;">اللاعبون</h3>
+        <span style="font-size:13px;color:#999;" id="lobby-cat-info"></span>
+      </div>
+      <div class="player-list" id="lobby-player-list"></div>
+      <div id="lobby-host-controls"></div>
+      <div id="lobby-guest-waiting" style="display:none;">
+        <div class="waiting-row"><span class="pulse-dot"></span> بانتظار أن يبدأ المضيف اللعبة...</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: ROOM QUIZ (live, multi-device)
+============================================================= -->
+<section class="screen" id="screen-room-quiz">
+  <nav class="nav"><button class="nav-logo" onclick="confirmLeaveRoom()" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="quiz-wrap">
+    <div class="quiz-top">
+      <span class="quiz-progress-label" id="room-quiz-progress-label">السؤال ١ من ٥</span>
+      <span class="quiz-score-pill" id="room-quiz-score-pill">٠ نقطة</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="room-quiz-progress-fill" style="width:20%"></div></div>
+
+    <div class="question-card">
+      <div class="question-cat" id="room-quiz-cat-label">التراث</div>
+      <div class="question-text" id="room-quiz-question-text">سؤال تجريبي</div>
+      <div class="choices" id="room-quiz-choices"></div>
+    </div>
+
+    <div class="panel" style="margin-top:24px;">
+      <h3 style="font-family:var(--font-display);font-size:15px;margin-bottom:14px;color:#666;">حالة اللاعبين</h3>
+      <div id="room-quiz-player-status"></div>
+    </div>
+
+    <div class="quiz-footer" id="room-quiz-host-footer"></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SCREEN: ROOM RESULTS / LEADERBOARD
+============================================================= -->
+<section class="screen" id="screen-room-results">
+  <nav class="nav"><button class="nav-logo" onclick="go('home')" style="color:var(--maroon);"><span>تحدي</span><span class="dot">قطر</span></button></nav>
+  <div class="page">
+    <div class="page-head">
+      <div class="kicker">انتهى التحدي</div>
+      <h2>لوحة النتائج</h2>
+    </div>
+    <div id="room-leaderboard"></div>
+    <div class="results-actions">
+      <button class="btn btn-primary" onclick="go('home')">العودة للرئيسية</button>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ============================================================
+   DATA: categories + icons + sample question bank
+============================================================= */
+const ICONS = {
+  heritage: `<svg viewBox="0 0 64 64" fill="none"><path d="M6 40 L58 40 L52 50 L12 50 Z" fill="#FFFFFF"/><path d="M32 8 L32 38" stroke="#FFFFFF" stroke-width="3"/><path d="M32 12 C44 16 50 26 50 36 L32 38 Z" fill="#C9A14A"/><path d="M16 50 C16 56 48 56 48 50" stroke="#FFFFFF" stroke-width="3" fill="none"/></svg>`,
+  food: `<svg viewBox="0 0 64 64" fill="none"><path d="M20 30 C20 18 44 18 44 30 L44 34 L20 34 Z" fill="#1A1A1A"/><rect x="18" y="34" width="28" height="6" rx="2" fill="#1A1A1A"/><path d="M44 26 C52 26 52 36 44 36" stroke="#1A1A1A" stroke-width="3" fill="none"/><path d="M30 14 L30 20 M34 12 L34 20" stroke="#1A1A1A" stroke-width="3" stroke-linecap="round"/></svg>`,
+  worldcup: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="26" r="16" fill="#FFFFFF"/><path d="M32 14 L37 20 L34 27 L30 27 L27 20 Z M18 24 L24 22 L24 30 L19 32 Z M46 24 L40 22 L40 30 L45 32 Z M24 36 L40 36 L37 42 L27 42 Z" fill="#1F6B62"/><path d="M24 42 L20 54 M40 42 L44 54 M18 54 L46 54" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>`,
+  landmarks: `<svg viewBox="0 0 64 64" fill="none"><path d="M8 48 L8 30 L16 24 L16 48 Z" fill="#FFFFFF"/><path d="M20 48 L20 18 L32 8 L44 18 L44 48 Z" fill="#FFFFFF"/><path d="M48 48 L48 26 L56 32 L56 48 Z" fill="#FFFFFF"/><rect x="6" y="48" width="52" height="4" fill="#FFFFFF"/><circle cx="32" cy="22" r="2.5" fill="#B5562F"/></svg>`,
+  dialect: `<svg viewBox="0 0 64 64" fill="none"><path d="M8 14 H56 C58 14 60 16 60 18 V38 C60 40 58 42 56 42 H30 L18 52 V42 H8 C6 42 4 40 4 38 V18 C4 16 6 14 8 14 Z" fill="#FFFFFF"/><text x="32" y="33" font-family="Changa, sans-serif" font-size="20" font-weight="700" fill="#5C3661" text-anchor="middle">ش</text></svg>`,
+  modern: `<svg viewBox="0 0 64 64" fill="none"><rect x="10" y="26" width="10" height="26" fill="#C9A14A"/><rect x="22" y="14" width="12" height="38" fill="#FFFFFF"/><rect x="36" y="30" width="9" height="22" fill="#C9A14A"/><rect x="47" y="20" width="10" height="32" fill="#FFFFFF"/><rect x="6" y="52" width="54" height="3" fill="#FFFFFF"/></svg>`,
+  plus: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 12 V52 M12 32 H52" stroke="#8A1538" stroke-width="5" stroke-linecap="round"/></svg>`,
+  trophy: `<svg viewBox="0 0 64 64" fill="none"><path d="M20 12 H44 V26 C44 34 38 40 32 40 C26 40 20 34 20 26 Z" fill="none" stroke="#8A1538" stroke-width="3"/><path d="M20 16 H12 V22 C12 27 16 30 20 30" fill="none" stroke="#8A1538" stroke-width="3"/><path d="M44 16 H52 V22 C52 27 48 30 44 30" fill="none" stroke="#8A1538" stroke-width="3"/><path d="M32 40 V48 M24 52 H40" stroke="#8A1538" stroke-width="3" stroke-linecap="round"/></svg>`,
+  friends: `<svg viewBox="0 0 64 64" fill="none"><circle cx="22" cy="22" r="8" fill="none" stroke="#8A1538" stroke-width="3"/><circle cx="42" cy="22" r="8" fill="none" stroke="#8A1538" stroke-width="3"/><path d="M8 50 C8 38 16 34 22 34 C28 34 36 38 36 50 M28 50 C28 38 34 34 42 34 C48 34 56 38 56 50" fill="none" stroke="#8A1538" stroke-width="3" stroke-linecap="round"/></svg>`,
+};
+
+const CATEGORIES = [
+  { id: 'heritage', name: 'التراث', sub: 'سفن، غوص، الدوحة القديمة', desc: 'من سفن الغوص إلى أسواق الدوحة القديمة — اختبر معرفتك بتاريخ قطر وتراثها العريق', icon: ICONS.heritage, color: 'maroon' },
+  { id: 'food', name: 'الأكل القطري', sub: 'مجبوس، كرك، حلويات', desc: 'من المجبوس إلى الكرك — اختبر معرفتك بأشهى الأطباق والمشروبات القطرية التقليدية', icon: ICONS.food, color: 'gold' },
+  { id: 'worldcup', name: 'كأس العالم', sub: 'قطر ٢٠٢٢', desc: 'لحظات لا تُنسى من أول كأس عالم في الشرق الأوسط — كم تتذكر من تفاصيل البطولة؟', icon: ICONS.worldcup, color: 'teal' },
+  { id: 'landmarks', name: 'معالم قطر', sub: 'المتحف، سوق واقف، اللؤلؤة', desc: 'من متحف الفن الإسلامي إلى جزيرة اللؤلؤة — اختبر معرفتك بأبرز معالم الدولة', icon: ICONS.landmarks, color: 'terracotta' },
+  { id: 'dialect', name: 'اللهجة القطرية', sub: 'كلمات وتعابير محلية', desc: 'كلمات وتعابير من اللهجة المحلية — هل تعرف معانيها الحقيقية؟', icon: ICONS.dialect, color: 'plum' },
+  { id: 'modern', name: 'قطر الحديثة', sub: 'الاقتصاد والإنجازات', desc: 'الاقتصاد، الإنجازات، وأفق الدوحة الحديث — اختبر معرفتك بقطر اليوم', icon: ICONS.modern, color: 'ink' },
+];
+
+const ACTION_CARDS = [
+  { id: 'create', name: 'إنشاء لعبة', sub: 'صمّم اختبارك الخاص', icon: ICONS.plus, action: 'openCreateRoom' },
+  { id: 'tournament', name: 'إنشاء بطولة', sub: 'نافس مع مجموعتك', icon: ICONS.trophy, action: 'openCreateRoom' },
+  { id: 'friends', name: 'تحدّي الأصدقاء', sub: 'العب مع أصدقائك مباشرة', icon: ICONS.friends, action: 'openJoinOrCreate' },
+];
+
+// Sample question bank — 10 per category, quiz uses first N based on room/solo setting
+const QUESTION_BANK = {
+  heritage: [
+    { q: 'ما اسم السفينة التقليدية المستخدمة في الغوص عن اللؤلؤ؟', choices: ['الدانة', 'البتيل', 'الجالبوت', 'السنبوك'], correct: 0 },
+    { q: 'ما هو السوق التراثي الأشهر في الدوحة؟', choices: ['سوق واقف', 'سوق الذهب', 'السوق الشعبي', 'سوق التراث'], correct: 0 },
+    { q: 'ماذا كانت تسمى مهنة استخراج اللؤلؤ؟', choices: ['الصيد', 'الغوص', 'البحث', 'الجلب'], correct: 1 },
+    { q: 'ما اسم المنزل التقليدي القطري القديم؟', choices: ['البيت الشعبي', 'بيت الشعر', 'البيت العتيق', 'الفريج'], correct: 1 },
+    { q: 'أي مادة استُخدمت تقليديًا في بناء المنازل القطرية القديمة؟', choices: ['الطين والحجر المرجاني', 'الخشب فقط', 'الطوب الأحمر', 'الإسمنت'], correct: 0 },
+    { q: 'ما اسم الرقصة الشعبية القطرية المرتبطة بالبحر؟', choices: ['العرضة', 'الفجري', 'السامري', 'الهبان'], correct: 1 },
+    { q: 'ما هو "الفريج" في الثقافة القطرية؟', choices: ['نوع طعام', 'الحي السكني التقليدي', 'لعبة شعبية', 'قماش تقليدي'], correct: 1 },
+    { q: 'متى كان موسم الغوص التقليدي على اللؤلؤ يبدأ عادة؟', choices: ['الشتاء', 'الصيف', 'الخريف', 'طوال السنة'], correct: 1 },
+    { q: 'ما اسم القارب الصغير المستخدم للصيد القريب من الشاطئ؟', choices: ['الهوري', 'البغلة', 'البوم', 'الشوعي'], correct: 0 },
+    { q: 'ما هو الزي التقليدي الذي يرتديه الرجل القطري على الرأس؟', choices: ['الغترة والعقال', 'الطاقية فقط', 'الشماغ الأحمر', 'العمامة'], correct: 0 },
+  ],
+  food: [
+    { q: 'ما هو الطبق الوطني القطري المصنوع من الأرز واللحم؟', choices: ['المجبوس', 'الكبسة', 'البرياني', 'المندي'], correct: 0 },
+    { q: 'ما هو المشروب التقليدي الشعبي في قطر؟', choices: ['الشاي الأخضر', 'الكرك', 'القهوة السادة فقط', 'العصير'], correct: 1 },
+    { q: 'ما اسم الحلوى القطرية التقليدية المصنوعة من النشا والسكر؟', choices: ['البلاليط', 'اللقيمات', 'العصيدة', 'الكنافة'], correct: 1 },
+    { q: 'ما هو طبق "الثريد" المكوّن أساسًا منه؟', choices: ['الخبز واللحم', 'الأرز والسمك', 'الخضار فقط', 'العدس'], correct: 0 },
+    { q: 'أي توابل يشتهر بها المجبوس القطري؟', choices: ['البهارات القطرية الخاصة', 'الفلفل الأسود فقط', 'الزعفران فقط', 'الكمون فقط'], correct: 0 },
+    { q: 'ما اسم وجبة الفطور الشعبية المكوّنة من البيض والطماطم؟', choices: ['البيض بلبن', 'الشكشوكة', 'البلاليط', 'الجشيد'], correct: 1 },
+    { q: 'ما هو "الهريس" المقدم عادة في رمضان والمناسبات؟', choices: ['عصيدة من القمح واللحم', 'نوع حلوى', 'نوع شاي', 'سلطة خضار'], correct: 0 },
+    { q: 'بأي مناسبة يرتبط طبق "اللقيمات" بشكل خاص؟', choices: ['رمضان', 'الأعياد الوطنية فقط', 'الأعراس فقط', 'لا يرتبط بمناسبة'], correct: 0 },
+    { q: 'ما هو المكوّن الأساسي في "ساغو" الحلوى القطرية؟', choices: ['حبوب الساغو والحليب', 'الأرز والسكر', 'التمر فقط', 'دقيق القمح'], correct: 0 },
+    { q: 'ما اسم الخبز التقليدي الرقيق المستخدم في البلاليط وغيره؟', choices: ['الرقاق', 'الخبز الفرنسي', 'الصمون', 'التميس'], correct: 0 },
+  ],
+  worldcup: [
+    { q: 'في أي عام استضافت قطر كأس العالم؟', choices: ['٢٠١٨', '٢٠٢٠', '٢٠٢٢', '٢٠٢٤'], correct: 2 },
+    { q: 'ما اسم الملعب الذي أقيمت فيه المباراة النهائية؟', choices: ['ملعب لوسيل', 'ملعب البيت', 'ملعب ٩٧٤', 'ملعب الجنوب'], correct: 0 },
+    { q: 'أي منتخب فاز بكأس العالم ٢٠٢٢؟', choices: ['فرنسا', 'الأرجنتين', 'البرازيل', 'كرواتيا'], correct: 1 },
+    { q: 'ما اسم التميمة الرسمية لكأس العالم قطر ٢٠٢٢؟', choices: ['لعيب', 'زاكومي', 'فولكو', 'سامبا'], correct: 1 },
+    { q: 'كم عدد الملاعب التي استضافت مباريات البطولة؟', choices: ['٦', '٨', '١٠', '١٢'], correct: 1 },
+    { q: 'أي ملعب بُني بالكامل من حاويات الشحن القابلة لإعادة التدوير؟', choices: ['ملعب ٩٧٤', 'ملعب لوسيل', 'ملعب خليفة', 'ملعب الثمامة'], correct: 0 },
+    { q: 'من كان الهداف الأعلى تسجيلاً للأهداف في البطولة؟', choices: ['ميسي', 'مبابي', 'رونالدو', 'نيمار'], correct: 1 },
+    { q: 'كانت بطولة قطر ٢٠٢٢ أول كأس عالم تُقام في أي فصل؟', choices: ['الصيف', 'الشتاء', 'الربيع', 'الخريف'], correct: 1 },
+    { q: 'كم عدد المنتخبات المشاركة في البطولة؟', choices: ['٢٤', '٣٠', '٣٢', '٣٦'], correct: 2 },
+    { q: 'أي مدينة قطرية احتضنت أكبر عدد من الملاعب؟', choices: ['الدوحة', 'الوكرة', 'الخور', 'الريان'], correct: 0 },
+  ],
+  landmarks: [
+    { q: 'من صمّم مبنى متحف الفن الإسلامي في الدوحة؟', choices: ['آي إم بي', 'زها حديد', 'نورمان فوستر', 'جان نوفيل'], correct: 0 },
+    { q: 'ما اسم الجزيرة الاصطناعية الفاخرة في الدوحة؟', choices: ['جزيرة اللؤلؤة', 'جزيرة الموز', 'جزيرة بالم', 'جزيرة الخور'], correct: 0 },
+    { q: 'أين يقع "سوق واقف" بالتحديد؟', choices: ['وسط الدوحة على الكورنيش', 'في الوكرة', 'في الشمال', 'في الريان'], correct: 0 },
+    { q: 'ما اسم البرج الأشهر ذو التصميم الحلزوني في الدوحة؟', choices: ['برج الدوحة', 'برج بوابة الشرق', 'برج اللؤلؤة', 'برج قطر'], correct: 0 },
+    { q: 'ما هي "كتارا" المعروفة في الدوحة؟', choices: ['الحي الثقافي', 'مركز تسوق', 'حديقة عامة', 'مطار قديم'], correct: 0 },
+    { q: 'أي معلم قطري يقع بالقرب من الكورنيش ويُعد رمزًا للدولة؟', choices: ['برج بوابة الشرق', 'متحف الفن الإسلامي', 'كتارا', 'سوق واقف'], correct: 1 },
+    { q: 'ما اسم منطقة الأعمال الحديثة المطلة على الخليج في الدوحة؟', choices: ['الخليج الغربي', 'الوكرة', 'مسيعيد', 'الشمال'], correct: 0 },
+    { q: 'ما هو "متحف قطر الوطني" مستوحى من شكله؟', choices: ['وردة الصحراء', 'صدفة بحرية', 'سفينة شراعية', 'نخلة'], correct: 0 },
+    { q: 'في أي منطقة يقع "متحف قطر الوطني"؟', choices: ['بالقرب من قصر الأمير القديم', 'في الشمال', 'في الريان', 'في مسيعيد'], correct: 0 },
+    { q: 'ما هي الوظيفة الأساسية لمبنى "برج بوابة الشرق"؟', choices: ['مكاتب وأعمال', 'فندق فقط', 'متحف', 'مطار'], correct: 0 },
+  ],
+  dialect: [
+    { q: 'ماذا تعني كلمة "شلونك" في اللهجة القطرية؟', choices: ['كيف حالك', 'إلى أين', 'ما اسمك', 'متى تأتي'], correct: 0 },
+    { q: 'ماذا تعني كلمة "زين" في اللهجة المحلية؟', choices: ['جيد / حسناً', 'سيء', 'كبير', 'بعيد'], correct: 0 },
+    { q: 'ماذا تعني كلمة "يبه"؟', choices: ['تعبير تعجب', 'وداعاً', 'شكراً', 'عفواً'], correct: 0 },
+    { q: 'ماذا تعني "وايد" في اللهجة القطرية؟', choices: ['كثير / جداً', 'قليل', 'أبداً', 'ربما'], correct: 0 },
+    { q: 'ماذا تعني كلمة "درب" في اللهجة المحلية؟', choices: ['طريق / شارع', 'منزل', 'سيارة', 'محل'], correct: 0 },
+    { q: 'ماذا تعني "حيل" في السياق القطري؟', choices: ['جداً / كثيراً', 'بطيء', 'صغير', 'متأخر'], correct: 0 },
+    { q: 'ماذا تعني كلمة "تراني" في اللهجة المحلية؟', choices: ['ربما / لعل', 'أبداً', 'الآن', 'غداً'], correct: 0 },
+    { q: 'ماذا تعني "خوش" كصفة في اللهجة القطرية؟', choices: ['جيد / ممتاز', 'سيء', 'غريب', 'قديم'], correct: 0 },
+    { q: 'ماذا تعني كلمة "عقب" في اللهجة المحلية؟', choices: ['بعد', 'قبل', 'مع', 'بدون'], correct: 0 },
+    { q: 'ماذا تعني "شوي شوي" في الاستخدام اليومي؟', choices: ['ببطء / قليلاً قليلاً', 'بسرعة', 'كثيراً', 'أبداً'], correct: 0 },
+  ],
+  modern: [
+    { q: 'ما هي العملة الرسمية لدولة قطر؟', choices: ['الريال القطري', 'الدينار', 'الدرهم', 'الجنيه'], correct: 0 },
+    { q: 'ما هو المورد الاقتصادي الرئيسي لقطر؟', choices: ['الغاز الطبيعي المسال', 'الزراعة', 'السياحة فقط', 'التعدين'], correct: 0 },
+    { q: 'ما اسم شركة الطيران الوطنية القطرية؟', choices: ['الخطوط القطرية', 'طيران الخليج', 'فلاي دبي', 'العربية'], correct: 0 },
+    { q: 'ما هي الرؤية الوطنية التنموية طويلة المدى لقطر؟', choices: ['رؤية قطر الوطنية ٢٠٣٠', 'رؤية ٢٠٤٠', 'خطة النهضة', 'مشروع المستقبل'], correct: 0 },
+    { q: 'أين يقع المقر الرئيسي لقناة الجزيرة؟', choices: ['الدوحة', 'الرياض', 'أبوظبي', 'المنامة'], correct: 0 },
+    { q: 'ما اسم الجامعة التي تضم فروعًا لجامعات عالمية في قطر؟', choices: ['المدينة التعليمية', 'جامعة قطر فقط', 'أكاديمية الدوحة', 'معهد قطر'], correct: 0 },
+    { q: 'أي مؤسسة قطرية تُعنى بدعم البحث العلمي والتعليم؟', choices: ['مؤسسة قطر', 'هيئة المتاحف', 'مجلس التخطيط', 'صندوق التنمية'], correct: 0 },
+    { q: 'ما اسم البنك المركزي في دولة قطر؟', choices: ['مصرف قطر المركزي', 'بنك قطر الوطني', 'بنك الدوحة', 'البنك التجاري'], correct: 0 },
+    { q: 'في أي عام أصبحت قطر دولة مستقلة؟', choices: ['١٩٧١', '١٩٦٨', '١٩٨٠', '١٩٦٠'], correct: 0 },
+    { q: 'ما اسم صندوق الثروة السيادي القطري؟', choices: ['جهاز قطر للاستثمار', 'صندوق قطر الوطني', 'هيئة الاستثمار القطرية', 'بنك قطر للتنمية'], correct: 0 },
+  ],
+};
+
+const CAT_BY_ID = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+/* ============================================================
+   APP STATE
+============================================================= */
+const state = {
+  screenHistory: [],
+  carouselIndex: 0,
+
+  // solo quiz
+  solo: { categoryId: null, questions: [], index: 0, score: 0, answered: false, lifeline5050Used: false, lifelineSkipUsed: false, hiddenChoices: [] },
+
+  // room
+  room: {
+    code: null,
+    playerId: null,
+    playerName: null,
+    isHost: false,
+    pollTimer: null,
+    lastQuestionIndex: -1,
+    answeredThisQuestion: false,
+    pendingCreateConfig: null, // set when create-room form submitted, used after storage write
+  },
+};
+
+/* ============================================================
+   NAVIGATION
+============================================================= */
+function go(screenKey) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById('screen-' + screenKey);
+  if (el) el.classList.add('active');
+  window.scrollTo(0, 0);
+  if (screenKey !== 'lobby' && screenKey !== 'room-quiz') {
+    stopRoomPolling();
+  }
+}
+
+function showToast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = isError ? 'var(--red)' : 'var(--text-dark)';
+  t.classList.add('show');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function showError(elId, msg) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideError(elId) {
+  document.getElementById(elId).classList.remove('show');
+}
+
+function arabicNum(n) {
+  const map = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+  return String(n).split('').map(ch => map[ch] || ch).join('');
+}
+
+/* ============================================================
+   HOME CARDS
+============================================================= */
+function renderHomeCards() {
+  const row = document.getElementById('home-cards-row');
+  const colorClass = { maroon: 'card--maroon', gold: 'card--gold', teal: 'card--teal', terracotta: 'card--terracotta', plum: 'card--plum', ink: 'card--ink' };
+  let html = '';
+  CATEGORIES.forEach(cat => {
+    html += `
+      <button class="card ${colorClass[cat.color]}" onclick="openCategoryFromHome('${cat.id}')">
+        <div class="card-icon">${cat.icon}</div>
+        <div>
+          <div class="card-label">${cat.name}</div>
+          <div class="card-sub">${cat.sub}</div>
+        </div>
+        <div class="card-cta">ابدأ التحدي</div>
+      </button>`;
+  });
+  ACTION_CARDS.forEach(card => {
+    html += `
+      <button class="card card--action elevated" onclick="${card.action}()">
+        <div class="card-icon">${card.icon}</div>
+        <div>
+          <div class="card-label">${card.name}</div>
+          <div class="card-sub">${card.sub}</div>
+        </div>
+        <div class="card-cta">إنشاء الآن</div>
+      </button>`;
+  });
+  row.innerHTML = html;
+}
+
+function openCategoryFromHome(catId) {
+  state.carouselIndex = CATEGORIES.findIndex(c => c.id === catId);
+  if (state.carouselIndex < 0) state.carouselIndex = 0;
+  go('explainer');
+  renderCarousel();
+}
+
+/* ============================================================
+   CAROUSEL (category explainer)
+============================================================= */
+function renderCarousel() {
+  const track = document.getElementById('carousel-track');
+  const n = CATEGORIES.length;
+  const i = state.carouselIndex;
+  const prev = CATEGORIES[(i - 1 + n) % n];
+  const active = CATEGORIES[i];
+  const next = CATEGORIES[(i + 1) % n];
+
+  function inactiveCard(cat, dir) {
+    return `
+      <button class="ccard inactive" onclick="carouselJumpTo('${cat.id}', ${dir})">
+        <div class="ccard-icon">${cat.icon}</div>
+        <div class="ccard-title">${cat.name}</div>
+        <span class="ccard-cta">عرض التصنيف</span>
+      </button>`;
+  }
+
+  track.innerHTML = `
+    ${inactiveCard(prev, -1)}
+    <div class="ccard active">
+      <div class="ccard-icon">${active.icon}</div>
+      <div class="ccard-title">${active.name}</div>
+      <p class="ccard-desc">${active.desc}</p>
+      <button class="ccard-cta" onclick="startSoloQuiz('${active.id}')">ابدأ التصنيف</button>
+    </div>
+    ${inactiveCard(next, 1)}
+  `;
+
+  const dots = document.getElementById('carousel-dots');
+  dots.innerHTML = CATEGORIES.map((c, idx) => `<div class="dot ${idx === i ? 'active' : ''}"></div>`).join('');
+}
+
+function carouselMove(dir) {
+  const n = CATEGORIES.length;
+  state.carouselIndex = (state.carouselIndex + dir + n) % n;
+  renderCarousel();
+}
+
+function carouselJumpTo(catId, dir) {
+  carouselMove(dir);
+}
+
+/* ============================================================
+   SOLO QUIZ
+============================================================= */
+function startSoloQuiz(catId) {
+  const bank = QUESTION_BANK[catId].slice(0, 5);
+  state.solo = {
+    categoryId: catId,
+    questions: bank,
+    index: 0,
+    score: 0,
+    answered: false,
+    lifeline5050Used: false,
+    lifelineSkipUsed: false,
+    hiddenChoices: [],
+  };
+  go('quiz');
+  renderSoloQuestion();
+}
+
+function retrySoloQuiz() {
+  startSoloQuiz(state.solo.categoryId);
+}
+
+function renderSoloQuestion() {
+  const s = state.solo;
+  const cat = CAT_BY_ID[s.categoryId];
+  const q = s.questions[s.index];
+  const total = s.questions.length;
+
+  document.getElementById('quiz-cat-label').textContent = cat.name;
+  document.getElementById('quiz-progress-label').textContent = `السؤال ${arabicNum(s.index + 1)} من ${arabicNum(total)}`;
+  document.getElementById('quiz-score-pill').textContent = `${arabicNum(s.score)} نقطة`;
+  document.getElementById('quiz-progress-fill').style.width = `${((s.index) / total) * 100}%`;
+  document.getElementById('quiz-question-text').textContent = q.q;
+  document.getElementById('quiz-next-btn').disabled = true;
+  document.getElementById('quiz-next-btn').textContent = (s.index === total - 1) ? 'عرض النتيجة' : 'السؤال التالي';
+
+  document.getElementById('lifeline-5050').disabled = s.lifeline5050Used;
+  document.getElementById('lifeline-skip').disabled = s.lifelineSkipUsed;
+
+  const letters = ['أ', 'ب', 'ج', 'د'];
+  const choicesEl = document.getElementById('quiz-choices');
+  choicesEl.innerHTML = q.choices.map((choice, idx) => `
+    <button class="choice" data-idx="${idx}" onclick="answerSolo(${idx})" ${s.hiddenChoices.includes(idx) ? 'style="display:none;"' : ''}>
+      <span class="choice-row"><span class="choice-letter">${letters[idx]}</span><span>${choice}</span></span>
+    </button>
+  `).join('');
+  s.answered = false;
+}
+
+function answerSolo(idx) {
+  const s = state.solo;
+  if (s.answered) return;
+  s.answered = true;
+  const q = s.questions[s.index];
+  const correct = q.correct;
+  const buttons = document.querySelectorAll('#quiz-choices .choice');
+  buttons.forEach(btn => {
+    const i = Number(btn.dataset.idx);
+    btn.disabled = true;
+    if (i === correct) btn.classList.add('correct');
+    else if (i === idx) btn.classList.add('wrong');
+  });
+  if (idx === correct) {
+    s.score += 1;
+    document.getElementById('quiz-score-pill').textContent = `${arabicNum(s.score)} نقطة`;
+  }
+  document.getElementById('quiz-next-btn').disabled = false;
+}
+
+function quizNext() {
+  const s = state.solo;
+  if (s.index < s.questions.length - 1) {
+    s.index += 1;
+    renderSoloQuestion();
+  } else {
+    showSoloResults();
+  }
+}
+
+function useLifeline5050() {
+  const s = state.solo;
+  if (s.lifeline5050Used || s.answered) return;
+  s.lifeline5050Used = true;
+  const q = s.questions[s.index];
+  const wrongIndices = q.choices.map((_, i) => i).filter(i => i !== q.correct);
+  // hide two random wrong answers
+  const toHide = wrongIndices.sort(() => Math.random() - 0.5).slice(0, 2);
+  s.hiddenChoices = toHide;
+  toHide.forEach(i => {
+    const btn = document.querySelector(`#quiz-choices .choice[data-idx="${i}"]`);
+    if (btn) btn.style.display = 'none';
+  });
+  document.getElementById('lifeline-5050').disabled = true;
+}
+
+function useLifelineSkip() {
+  const s = state.solo;
+  if (s.lifelineSkipUsed || s.answered) return;
+  s.lifelineSkipUsed = true;
+  document.getElementById('lifeline-skip').disabled = true;
+  quizNext();
+}
+
+function showSoloResults() {
+  const s = state.solo;
+  const total = s.questions.length;
+  document.getElementById('results-score').textContent = arabicNum(s.score);
+  document.getElementById('results-total').textContent = arabicNum(total);
+  const pct = s.score / total;
+  let emoji = '🌱', label = 'محاولة جيدة، حاول مرة أخرى!';
+  if (pct === 1) { emoji = '🏆'; label = 'ممتاز! إجابات كاملة!'; }
+  else if (pct >= 0.8) { emoji = '🥇'; label = 'نتيجة رائعة!'; }
+  else if (pct >= 0.5) { emoji = '👍'; label = 'نتيجة جيدة!'; }
+  document.getElementById('results-emoji').textContent = emoji;
+  document.getElementById('results-label').textContent = label;
+  go('results');
+}
+
+function confirmLeaveQuiz() {
+  if (confirm('هل تريد مغادرة الاختبار؟ سيتم فقدان تقدمك الحالي.')) {
+    go('home');
+  }
+}
+
+/* ============================================================
+   ROOM / MULTIPLAYER — built on window.storage (shared, polled)
+   NOTE: storage is last-write-wins key-value, not real push/sync.
+   We approximate "live" with a 2s poll loop on every client.
+============================================================= */
+function isFirebaseReady() {
+  return typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0;
+}
+
+const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I to avoid confusion
+function generateRoomCode() {
+  let code = '';
+  for (let i = 0; i < 4; i++) code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+  return code;
+}
+function generatePlayerId() {
+  return 'p_' + Math.random().toString(36).slice(2, 10);
+}
+
+const AVATAR_COLORS = ['#8A1538', '#C9A14A', '#1F6B62', '#B5562F', '#5C3661', '#1A1A1A'];
+function avatarColorFor(playerId) {
+  let hash = 0;
+  for (let i = 0; i < playerId.length; i++) hash = (hash * 31 + playerId.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+async function storageGetRoom(code) {
+  try {
+    const snap = await firebase.database().ref('rooms/' + code).get();
+    return snap.exists() ? snap.val() : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function storageSetRoom(roomObj) {
+  try {
+    await firebase.database().ref('rooms/' + roomObj.code).set(roomObj);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+async function storageGetAnswers(code, qIndex) {
+  try {
+    const snap = await firebase.database().ref(`answers/${code}/${qIndex}`).get();
+    return snap.exists() ? snap.val() : {};
+  } catch (e) {
+    return {};
+  }
+}
+async function storageSetAnswers(code, qIndex, answersObj) {
+  try {
+    await firebase.database().ref(`answers/${code}/${qIndex}`).set(answersObj);
+  } catch (e) {
+    // best-effort; polling will retry render on next cycle
+  }
+}
+
+/* ---------- create room ---------- */
+function openCreateRoom() {
+  hideError('create-room-error');
+  const sel = document.getElementById('create-room-cat');
+  sel.innerHTML = CATEGORIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('create-room-name').value = state.room.playerName || '';
+  go('create-room');
+}
+function openCreateRoomFromResults() {
+  openCreateRoom();
+  const sel = document.getElementById('create-room-cat');
+  if (state.solo.categoryId) sel.value = state.solo.categoryId;
+}
+function openJoinOrCreate() {
+  // "Challenge friends" from home — ask via simple default to join screen since most clicking this likely have a code already; create is one click away via nav
+  go('join-room');
+  hideError('join-room-error');
+}
+function openJoinRoom() {
+  go('join-room');
+  hideError('join-room-error');
+}
+
+async function submitCreateRoom() {
+  hideError('create-room-error');
+  if (!isFirebaseReady()) {
+    showError('create-room-error', 'لم يتم تفعيل خدمة الألعاب الجماعية بعد. راجع ملف README لإعداد Firebase.');
+    return;
+  }
+  const name = document.getElementById('create-room-name').value.trim();
+  const catId = document.getElementById('create-room-cat').value;
+  const qCount = Number(document.getElementById('create-room-qcount').value);
+
+  if (!name) { showError('create-room-error', 'الرجاء إدخال اسمك أولاً'); return; }
+
+  const btn = document.getElementById('create-room-submit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> جاري الإنشاء...';
+
+  const playerId = generatePlayerId();
+  let code = generateRoomCode();
+
+  // make sure code isn't already taken (best-effort, low collision odds with 4 chars but check once)
+  const existing = await storageGetRoom(code);
+  if (existing) code = generateRoomCode();
+
+  const room = {
+    code,
+    hostId: playerId,
+    status: 'lobby',
+    categoryId: catId,
+    questionCount: qCount,
+    players: [{ id: playerId, name, score: 0 }],
+    currentQuestionIndex: -1,
+    questionRevealedAt: null,
+  };
+
+  const ok = await storageSetRoom(room);
+  btn.disabled = false;
+  btn.textContent = 'إنشاء الغرفة';
+
+  if (!ok) {
+    showError('create-room-error', 'تعذّر إنشاء الغرفة. تحقّق من الاتصال وحاول مرة أخرى.');
+    return;
+  }
+
+  state.room.code = code;
+  state.room.playerId = playerId;
+  state.room.playerName = name;
+  state.room.isHost = true;
+
+  go('lobby');
+  enterLobby();
+}
+
+/* ---------- join room ---------- */
+async function submitJoinRoom() {
+  hideError('join-room-error');
+  if (!isFirebaseReady()) {
+    showError('join-room-error', 'لم يتم تفعيل خدمة الألعاب الجماعية بعد. راجع ملف README لإعداد Firebase.');
+    return;
+  }
+  const code = document.getElementById('join-room-code').value.trim().toUpperCase();
+  const name = document.getElementById('join-room-name').value.trim();
+
+  if (code.length !== 4) { showError('join-room-error', 'كود الغرفة يجب أن يتكون من ٤ أحرف'); return; }
+  if (!name) { showError('join-room-error', 'الرجاء إدخال اسمك'); return; }
+
+  const btn = document.getElementById('join-room-submit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> جاري الانضمام...';
+
+  const room = await storageGetRoom(code);
+
+  btn.disabled = false;
+  btn.textContent = 'انضمام';
+
+  if (!room) {
+    showError('join-room-error', 'لم يتم العثور على غرفة بهذا الكود. تأكد من الكود وحاول مرة أخرى.');
+    return;
+  }
+  if (room.status !== 'lobby') {
+    showError('join-room-error', 'هذه الغرفة بدأت اللعب بالفعل أو انتهت.');
+    return;
+  }
+  if (room.players.length >= 12) {
+    showError('join-room-error', 'الغرفة ممتلئة.');
+    return;
+  }
+
+  const playerId = generatePlayerId();
+  room.players.push({ id: playerId, name, score: 0 });
+  const ok = await storageSetRoom(room);
+
+  if (!ok) {
+    showError('join-room-error', 'تعذّر الانضمام للغرفة. حاول مرة أخرى.');
+    return;
+  }
+
+  state.room.code = code;
+  state.room.playerId = playerId;
+  state.room.playerName = name;
+  state.room.isHost = false;
+
+  go('lobby');
+  enterLobby();
+}
+
+function copyRoomCode() {
+  const code = state.room.code;
+  if (!code) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => showToast('تم نسخ الكود')).catch(() => showToast('تعذّر النسخ', true));
+  } else {
+    showToast('الكود: ' + code);
+  }
+}
+
+function confirmLeaveRoom() {
+  if (confirm('هل تريد مغادرة الغرفة؟')) {
+    stopRoomPolling();
+    state.room.code = null;
+    state.room.playerId = null;
+    state.room.isHost = false;
+    go('home');
+  }
+}
+
+/* ---------- lobby ---------- */
+function enterLobby() {
+  document.getElementById('lobby-code').textContent = state.room.code;
+  state.room.lastQuestionIndex = -1;
+  state.room.answeredThisQuestion = false;
+  pollRoomOnce();
+  startRoomPolling();
+}
+
+function startRoomPolling() {
+  stopRoomPolling();
+  state.room.pollTimer = setInterval(pollRoomOnce, 2000);
+}
+function stopRoomPolling() {
+  if (state.room.pollTimer) {
+    clearInterval(state.room.pollTimer);
+    state.room.pollTimer = null;
+  }
+}
+
+async function pollRoomOnce() {
+  if (!state.room.code) return;
+  const room = await storageGetRoom(state.room.code);
+  if (!room) return; // transient fetch failure; try again next tick
+
+  if (room.status === 'lobby') {
+    renderLobby(room);
+  } else if (room.status === 'active') {
+    await renderRoomQuiz(room);
+  } else if (room.status === 'finished') {
+    await renderRoomResults(room);
+  }
+}
+
+function renderLobby(room) {
+  const isHost = state.room.isHost;
+  const cat = CAT_BY_ID[room.categoryId];
+  document.getElementById('lobby-cat-info').textContent = `${cat.name} · ${arabicNum(room.questionCount)} أسئلة`;
+
+  const listEl = document.getElementById('lobby-player-list');
+  listEl.innerHTML = room.players.map(p => `
+    <div class="player-row">
+      <span class="pname">
+        <span class="avatar-dot" style="background:${avatarColorFor(p.id)}">${p.name.charAt(0)}</span>
+        ${p.name}
+        ${p.id === room.hostId ? '<span class="host-badge">المضيف</span>' : ''}
+      </span>
+    </div>
+  `).join('');
+
+  const hostControls = document.getElementById('lobby-host-controls');
+  const guestWaiting = document.getElementById('lobby-guest-waiting');
+
+  if (isHost) {
+    guestWaiting.style.display = 'none';
+    hostControls.style.display = 'block';
+    hostControls.innerHTML = `
+      <button class="btn btn-primary btn-block btn-lg" id="lobby-start-btn" onclick="startRoomQuiz()" ${room.players.length < 1 ? 'disabled' : ''}>
+        ${room.players.length < 2 ? 'ابدأ اللعبة (يمكنك اللعب وحدك أو الانتظار)' : 'ابدأ اللعبة'}
+      </button>
+    `;
+  } else {
+    hostControls.style.display = 'none';
+    hostControls.innerHTML = '';
+    guestWaiting.style.display = 'block';
+  }
+}
+
+async function startRoomQuiz() {
+  if (!state.room.isHost) return;
+  const room = await storageGetRoom(state.room.code);
+  if (!room) { showToast('تعذّر بدء اللعبة، حاول مرة أخرى', true); return; }
+  room.status = 'active';
+  room.currentQuestionIndex = 0;
+  room.questionRevealedAt = Date.now();
+  await storageSetRoom(room);
+  go('room-quiz');
+  state.room.lastQuestionIndex = -1;
+  await renderRoomQuiz(room);
+}
+
+/* ---------- room quiz (live) ---------- */
+async function renderRoomQuiz(room) {
+  go('room-quiz');
+  const qIndex = room.currentQuestionIndex;
+  const cat = CAT_BY_ID[room.categoryId];
+  const questions = QUESTION_BANK[room.categoryId].slice(0, room.questionCount);
+  const q = questions[qIndex];
+  const me = room.players.find(p => p.id === state.room.playerId);
+
+  document.getElementById('room-quiz-cat-label').textContent = cat.name;
+  document.getElementById('room-quiz-progress-label').textContent = `السؤال ${arabicNum(qIndex + 1)} من ${arabicNum(room.questionCount)}`;
+  document.getElementById('room-quiz-score-pill').textContent = `${arabicNum(me ? me.score : 0)} نقطة`;
+  document.getElementById('room-quiz-progress-fill').style.width = `${(qIndex / room.questionCount) * 100}%`;
+
+  // new question arrived -> reset local answered flag
+  if (qIndex !== state.room.lastQuestionIndex) {
+    state.room.lastQuestionIndex = qIndex;
+    state.room.answeredThisQuestion = false;
+  }
+
+  const answers = await storageGetAnswers(room.code, qIndex);
+  const myAnswer = answers[state.room.playerId];
+  if (myAnswer) state.room.answeredThisQuestion = true;
+
+  document.getElementById('room-quiz-question-text').textContent = q.q;
+  const letters = ['أ', 'ب', 'ج', 'د'];
+  const choicesEl = document.getElementById('room-quiz-choices');
+  const disabled = state.room.answeredThisQuestion;
+  choicesEl.innerHTML = q.choices.map((choice, idx) => {
+    let cls = 'choice';
+    if (disabled && myAnswer) {
+      if (idx === q.correct) cls += ' correct';
+      else if (idx === myAnswer.choiceIndex) cls += ' wrong';
+    }
+    return `
+      <button class="${cls}" data-idx="${idx}" onclick="answerRoomQuestion(${idx})" ${disabled ? 'disabled' : ''}>
+        <span class="choice-row"><span class="choice-letter">${letters[idx]}</span><span>${choice}</span></span>
+      </button>`;
+  }).join('');
+
+  // player status list
+  const statusEl = document.getElementById('room-quiz-player-status');
+  statusEl.innerHTML = room.players.map(p => {
+    const hasAnswered = !!answers[p.id];
+    return `
+      <div class="waiting-row" style="justify-content:space-between;color:var(--text-dark);">
+        <span style="display:flex;align-items:center;gap:10px;">
+          <span class="avatar-dot" style="background:${avatarColorFor(p.id)};width:24px;height:24px;font-size:11px;">${p.name.charAt(0)}</span>
+          ${p.name}
+        </span>
+        <span style="font-size:13px;color:${hasAnswered ? 'var(--green)' : '#999'};">${hasAnswered ? '✓ أجاب' : 'يفكّر...'}</span>
+      </div>`;
+  }).join('');
+
+  // host footer: next-question control
+  const footer = document.getElementById('room-quiz-host-footer');
+  if (state.room.isHost) {
+    const allAnswered = room.players.every(p => !!answers[p.id]);
+    const isLast = qIndex === room.questionCount - 1;
+    footer.innerHTML = `
+      <button class="btn btn-primary" onclick="hostAdvanceQuestion()" ${allAnswered ? '' : 'disabled'}>
+        ${allAnswered ? (isLast ? 'إنهاء وعرض النتائج' : 'السؤال التالي') : 'بانتظار إجابة الجميع...'}
+      </button>`;
+  } else {
+    footer.innerHTML = '';
+  }
+}
+
+async function answerRoomQuestion(idx) {
+  if (state.room.answeredThisQuestion) return;
+  state.room.answeredThisQuestion = true; // optimistic lock to prevent double-submit
+
+  const room = await storageGetRoom(state.room.code);
+  if (!room) { state.room.answeredThisQuestion = false; showToast('حدث خطأ، حاول مرة أخرى', true); return; }
+  const qIndex = room.currentQuestionIndex;
+  const questions = QUESTION_BANK[room.categoryId].slice(0, room.questionCount);
+  const q = questions[qIndex];
+  const correct = idx === q.correct;
+
+  const answers = await storageGetAnswers(room.code, qIndex);
+  answers[state.room.playerId] = { choiceIndex: idx, correct };
+  await storageSetAnswers(room.code, qIndex, answers);
+
+  if (correct) {
+    const freshRoom = await storageGetRoom(room.code);
+    if (freshRoom) {
+      const p = freshRoom.players.find(pl => pl.id === state.room.playerId);
+      if (p) p.score += 1;
+      await storageSetRoom(freshRoom);
+    }
+  }
+
+  await pollRoomOnce();
+}
+
+async function hostAdvanceQuestion() {
+  if (!state.room.isHost) return;
+  const room = await storageGetRoom(state.room.code);
+  if (!room) return;
+  const isLast = room.currentQuestionIndex >= room.questionCount - 1;
+  if (isLast) {
+    room.status = 'finished';
+  } else {
+    room.currentQuestionIndex += 1;
+    room.questionRevealedAt = Date.now();
+  }
+  await storageSetRoom(room);
+  await pollRoomOnce();
+}
+
+/* ---------- room results / leaderboard ---------- */
+async function renderRoomResults(room) {
+  stopRoomPolling();
+  go('room-results');
+  const sorted = [...room.players].sort((a, b) => b.score - a.score);
+  const el = document.getElementById('room-leaderboard');
+  el.innerHTML = sorted.map((p, i) => `
+    <div class="leaderboard-row ${i === 0 ? 'first' : ''}">
+      <span class="leaderboard-rank">${arabicNum(i + 1)}</span>
+      <span class="avatar-dot" style="background:${avatarColorFor(p.id)}">${p.name.charAt(0)}</span>
+      <span style="flex:1;font-weight:600;">${p.name}${p.id === state.room.playerId ? ' (أنت)' : ''}</span>
+      <span style="font-family:var(--font-display);font-weight:800;color:var(--maroon);">${arabicNum(p.score)} نقطة</span>
+    </div>
+  `).join('');
+}
+
+/* ============================================================
+   INIT
+============================================================= */
+renderHomeCards();
+renderCarousel();
+
+/* ============================================================
+   PWA: install prompt + service worker registration
+============================================================= */
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (!localStorage.getItem('installBannerDismissed')) {
+    document.getElementById('install-banner').classList.add('show');
+  }
+});
+
+async function installApp() {
+  const banner = document.getElementById('install-banner');
+  if (!deferredInstallPrompt) {
+    banner.classList.remove('show');
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  banner.classList.remove('show');
+  if (outcome === 'accepted') showToast('تم تثبيت التطبيق بنجاح');
+}
+
+function dismissInstallBanner() {
+  document.getElementById('install-banner').classList.remove('show');
+  try { localStorage.setItem('installBannerDismissed', '1'); } catch (e) {}
+}
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').classList.remove('show');
+  deferredInstallPrompt = null;
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {
+      // registration can fail in sandboxed/preview contexts without a real origin; app still works online
+    });
+  });
+}
+
+</script>
+</body>
+</html>
